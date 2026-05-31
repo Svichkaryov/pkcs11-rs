@@ -417,3 +417,142 @@ impl TryFrom<CK_TOKEN_INFO> for TokenInfo {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // UtcTime
+
+    #[test]
+    fn test_utc_time_as_iso8601() {
+        let utc = UtcTime {
+            year: 2026,
+            month: 3,
+            day: 15,
+            hour: 14,
+            minute: 30,
+            second: 0,
+        };
+        assert_eq!(utc.as_iso8601_string(), "2026-03-15T14:30:00Z");
+    }
+
+    #[test]
+    fn test_convert_utc_time_valid() {
+        let raw: [u8; 16] = *b"20260315143000\x00\x00";
+        let utc = convert_utc_time(raw).unwrap();
+        assert_eq!(utc.year, 2026);
+        assert_eq!(utc.month, 3);
+        assert_eq!(utc.day, 15);
+        assert_eq!(utc.hour, 14);
+        assert_eq!(utc.minute, 30);
+        assert_eq!(utc.second, 0);
+    }
+
+    #[test]
+    fn test_convert_utc_time_invalid() {
+        let raw: [u8; 16] = *b"not_a_valid_time";
+        assert!(convert_utc_time(raw).is_err());
+    }
+
+    // SessionLimit
+
+    #[test]
+    fn test_session_limit_from_ck_ulong_max() {
+        let limit = SessionLimit::from_ck_ulong(10).unwrap();
+        assert!(matches!(limit, SessionLimit::Max(10)));
+    }
+
+    #[test]
+    fn test_session_limit_from_ck_ulong_infinite() {
+        let limit = SessionLimit::from_ck_ulong(CK_EFFECTIVELY_INFINITE).unwrap();
+        assert!(matches!(limit, SessionLimit::Infinite));
+    }
+
+    #[test]
+    fn test_session_limit_from_ck_ulong_unavailable() {
+        let limit = SessionLimit::from_ck_ulong(CK_UNAVAILABLE_INFORMATION);
+        assert!(limit.is_none());
+    }
+
+    // maybe_unavailable
+
+    #[test]
+    fn test_maybe_unavailable_some() {
+        let val = maybe_unavailable(42);
+        assert_eq!(val, Some(42));
+    }
+
+    #[test]
+    fn test_maybe_unavailable_none() {
+        let val = maybe_unavailable(CK_UNAVAILABLE_INFORMATION);
+        assert!(val.is_none());
+    }
+
+    // TokenInfo
+
+    fn make_ck_token_info(flags: CK_FLAGS) -> CK_TOKEN_INFO {
+        CK_TOKEN_INFO {
+            label: [0u8; 32],
+            manufacturerID: [0u8; 32],
+            model: [0u8; 16],
+            serialNumber: [0u8; 16],
+            flags,
+            ulMaxSessionCount: CK_EFFECTIVELY_INFINITE,
+            ulSessionCount: CK_UNAVAILABLE_INFORMATION,
+            ulMaxRwSessionCount: 10,
+            ulRwSessionCount: 1,
+            ulMaxPinLen: 16,
+            ulMinPinLen: 4,
+            ulTotalPublicMemory: CK_UNAVAILABLE_INFORMATION,
+            ulFreePublicMemory: CK_UNAVAILABLE_INFORMATION,
+            ulTotalPrivateMemory: CK_UNAVAILABLE_INFORMATION,
+            ulFreePrivateMemory: CK_UNAVAILABLE_INFORMATION,
+            hardwareVersion: CK_VERSION { major: 1, minor: 0 },
+            firmwareVersion: CK_VERSION { major: 0, minor: 1 },
+            utcTime: [0u8; 16],
+        }
+    }
+
+    #[test]
+    fn test_token_info_flags() {
+        let ck = make_ck_token_info(CKF_RNG | CKF_TOKEN_INITIALIZED);
+        let info = TokenInfo::try_from(ck).unwrap();
+        assert!(info.rng());
+        assert!(info.token_initialized());
+        assert!(!info.write_protected());
+    }
+
+    #[test]
+    fn test_token_info_pin_flags() {
+        let ck = make_ck_token_info(
+            CKF_USER_PIN_INITIALIZED
+                | CKF_USER_PIN_COUNT_LOW
+                | CKF_USER_PIN_LOCKED
+                | CKF_SO_PIN_LOCKED,
+        );
+        let info = TokenInfo::try_from(ck).unwrap();
+        assert!(info.user_pin_initialized());
+        assert!(info.user_pin_count_low());
+        assert!(info.user_pin_locked());
+        assert!(info.so_pin_locked());
+    }
+
+    #[test]
+    fn test_token_info_clock_with_utc_time() {
+        let mut ck = make_ck_token_info(CKF_CLOCK_ON_TOKEN);
+        ck.utcTime = *b"20260315143000\x00\x00";
+        let info = TokenInfo::try_from(ck).unwrap();
+        assert!(info.clock_on_token());
+        let utc = info.utc_time().unwrap();
+        assert_eq!(utc.year, 2026);
+    }
+
+    #[test]
+    fn test_token_info_no_clock_no_utc_time() {
+        let ck = make_ck_token_info(0);
+        let info = TokenInfo::try_from(ck).unwrap();
+        assert!(!info.clock_on_token());
+        assert!(info.utc_time().is_none());
+    }
+}

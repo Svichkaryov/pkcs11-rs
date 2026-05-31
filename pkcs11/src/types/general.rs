@@ -244,3 +244,198 @@ impl TryFrom<CK_INFO> for Info {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::convert::TryInto;
+
+    // Ulong
+
+    #[test]
+    fn test_ulong_from_ck_ulong() {
+        let ulong = Ulong::from(42);
+        let ck_ulong: CK_ULONG = ulong.into();
+        assert_eq!(ck_ulong, 42);
+    }
+
+    #[test]
+    fn test_ulong_try_from_usize() {
+        let ulong = Ulong::try_from(123usize).unwrap();
+        let ck_ulong: CK_ULONG = ulong.into();
+        assert_eq!(ck_ulong, 123);
+    }
+
+    // Version
+
+    #[test]
+    fn test_version_new() {
+        let v = Version::new(3, 2);
+        assert_eq!(v.major(), 3);
+        assert_eq!(v.minor(), 2);
+    }
+
+    #[test]
+    fn test_version_eq() {
+        let a = Version::new(3, 0);
+        let b = Version::new(3, 0);
+        let c = Version::new(2, 40);
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert_ne!(b, c);
+    }
+
+    #[test]
+    fn test_version_from_ck_version() {
+        let ck = CK_VERSION {
+            major: 2,
+            minor: 40,
+        };
+        let v = Version::from(ck);
+        assert_eq!(v.major(), 2);
+        assert_eq!(v.minor(), 40);
+    }
+
+    #[test]
+    fn test_version_into_ck_version() {
+        let v = Version::new(2, 1);
+        let ck: CK_VERSION = v.into();
+        assert_eq!(ck.major, 2);
+        assert_eq!(ck.minor, 1);
+    }
+
+    // Date
+
+    #[test]
+    fn test_date_new_valid() {
+        let d = Date::new(2026, 5, 15).unwrap();
+        assert_eq!(d.year(), 2026);
+        assert_eq!(d.month(), 5);
+        assert_eq!(d.day(), 15);
+    }
+
+    #[test]
+    fn test_date_eq() {
+        let a = Date::new(2026, 6, 10).unwrap();
+        let b = Date::new(2026, 6, 10).unwrap();
+        let c = Date::new(2026, 10, 20).unwrap();
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+    }
+
+    #[test]
+    fn test_date_is_empty() {
+        let empty = Date::new_empty();
+        assert!(empty.is_empty());
+
+        let not_empty = Date::new(2024, 1, 1).unwrap();
+        assert!(!not_empty.is_empty());
+    }
+
+    #[test]
+    fn test_date_invalid() {
+        let err = Date::new(0, 0, 0);
+        assert!(err.is_err());
+        let err = Date::new(1899, 14, 51);
+        assert!(err.is_err());
+        let err = Date::new(10000, 14, 51);
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_date_invalid_year() {
+        let err = Date::new(0, 0, 0);
+        assert!(err.is_err());
+        let err = Date::new(1899, 1, 1);
+        assert!(err.is_err());
+        let err = Date::new(10000, 1, 1);
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_date_invalid_month() {
+        let err = Date::new(2024, 0, 1);
+        assert!(err.is_err());
+        let err = Date::new(2024, 13, 1);
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_date_invalid_day() {
+        let err = Date::new(2024, 1, 0);
+        assert!(err.is_err());
+        let err = Date::new(2024, 1, 32);
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_date_from_ck_date() {
+        let ck = CK_DATE {
+            year: [b'2', b'0', b'2', b'6'],
+            month: [b'0', b'6'],
+            day: [b'1', b'5'],
+        };
+        let d: Date = ck.try_into().unwrap();
+        assert_eq!(d.year(), 2026);
+        assert_eq!(d.month(), 6);
+        assert_eq!(d.day(), 15);
+    }
+
+    #[test]
+    fn test_date_into_ck_date() {
+        let d = Date::new(2026, 12, 25).unwrap();
+        let ck: CK_DATE = d.into();
+        assert_eq!(&ck.year, b"2026");
+        assert_eq!(&ck.month, b"12");
+        assert_eq!(&ck.day, b"25");
+    }
+
+    #[test]
+    fn test_date_from_ck_date_invalid_year() {
+        let ck = CK_DATE {
+            year: [b'a', b'b', b'c', b'd'],
+            month: [b'0', b'1'],
+            day: [b'0', b'1'],
+        };
+        let err: Result<Date> = ck.try_into();
+        assert!(err.is_err());
+    }
+
+    // Info
+
+    fn string_to_blank_padded(src: &[u8], len: usize) -> [u8; 32] {
+        let mut out = [b' '; 32];
+        let copy_len = src.len().min(len);
+        out[..copy_len].copy_from_slice(&src[..copy_len]);
+        out
+    }
+
+    #[test]
+    fn test_info_try_from_ck_info_valid() {
+        let ck = CK_INFO {
+            cryptokiVersion: CK_VERSION { major: 3, minor: 0 },
+            manufacturerID: string_to_blank_padded(b"TestMfg       ", 32),
+            flags: 0,
+            libraryDescription: string_to_blank_padded(b"Test Lib       ", 32),
+            libraryVersion: CK_VERSION { major: 1, minor: 0 },
+        };
+        let info = Info::try_from(ck).unwrap();
+        assert_eq!(info.cryptoki_version(), Version::new(3, 0));
+        assert_eq!(info.manufacturer_id(), "TestMfg");
+        assert_eq!(info.library_description(), "Test Lib");
+        assert_eq!(info.library_version(), Version::new(1, 0));
+    }
+
+    #[test]
+    fn test_info_try_from_ck_info_nonzero_flags() {
+        let ck = CK_INFO {
+            cryptokiVersion: CK_VERSION { major: 3, minor: 0 },
+            manufacturerID: [0u8; 32],
+            flags: 1,
+            libraryDescription: [0u8; 32],
+            libraryVersion: CK_VERSION { major: 1, minor: 0 },
+        };
+        let err = Info::try_from(ck);
+        assert!(err.is_err());
+    }
+}

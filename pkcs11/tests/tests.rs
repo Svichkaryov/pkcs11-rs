@@ -32,7 +32,7 @@ fn test_get_all_slots() {
     let pkcs11 = get_pkcs11_module();
     let slots = pkcs11.get_all_slots().unwrap();
     println!("Slots: {:?}", slots);
-    println!("")
+    println!()
 }
 
 #[ignore]

@@ -86,7 +86,6 @@ pkcs11_rv_type!(
         CKR_SESSION_CLOSED,
 
 
-
     // Cryptoki function return values for functions that use a token
     //
     // Any Cryptoki function that uses a particular token (i.e., any Cryptoki
@@ -783,3 +782,46 @@ pkcs11_rv_type!(
         CKR_VENDOR_DEFINED: CK_RV,
     ]
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::Result;
+
+    #[test]
+    fn test_rv_from_ck_rv_ok() {
+        let rv = CryptokiRetVal::from(CKR_OK);
+        assert_eq!(rv, CryptokiRetVal::Ok);
+    }
+
+    #[test]
+    fn test_rv_from_ck_rv_attribute_sensitive() {
+        let rv = CryptokiRetVal::from(CKR_ATTRIBUTE_SENSITIVE);
+        assert_eq!(rv, CryptokiRetVal::AttributeSensitive);
+    }
+
+    #[test]
+    fn test_rv_from_ck_rv_vendor_defined() {
+        let vendor_code: CK_RV = CKR_VENDOR_DEFINED + 123;
+        let rv = CryptokiRetVal::from(vendor_code);
+        assert_eq!(rv, CryptokiRetVal::VendorDefined(vendor_code));
+    }
+
+    #[test]
+    fn test_rv_from_unknown_value() {
+        let rv = CryptokiRetVal::from(999999);
+        assert_eq!(rv, CryptokiRetVal::Undefined(999999));
+    }
+
+    #[test]
+    fn test_rv_into_result_ok() {
+        let result = CryptokiRetVal::Ok.into_result();
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_rv_into_result_error() {
+        let result: Result<()> = CryptokiRetVal::DeviceError.into_result();
+        assert!(result.is_err());
+    }
+}

@@ -179,3 +179,109 @@ impl From<UserType> for CK_USER_TYPE {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // SessionHandle
+
+    #[test]
+    fn test_handle_from_ck_session_handle() {
+        let handle = SessionHandle::from(42);
+        let ck: CK_SESSION_HANDLE = handle.into();
+        assert_eq!(ck, 42);
+    }
+
+    // SessionState
+
+    #[test]
+    fn test_session_state_try_from_valid() {
+        assert_eq!(
+            SessionState::try_from(CKS_RO_PUBLIC_SESSION).unwrap(),
+            SessionState::RoPublic
+        );
+        assert_eq!(
+            SessionState::try_from(CKS_RO_USER_FUNCTIONS).unwrap(),
+            SessionState::RoUser
+        );
+        assert_eq!(
+            SessionState::try_from(CKS_RW_PUBLIC_SESSION).unwrap(),
+            SessionState::RwPublic
+        );
+        assert_eq!(
+            SessionState::try_from(CKS_RW_USER_FUNCTIONS).unwrap(),
+            SessionState::RwUser
+        );
+        assert_eq!(
+            SessionState::try_from(CKS_RW_SO_FUNCTIONS).unwrap(),
+            SessionState::RwSecurityOfficer
+        );
+    }
+
+    #[test]
+    fn test_session_state_try_from_invalid() {
+        let err = SessionState::try_from(999);
+        assert!(err.is_err());
+    }
+
+    // SessionInfo
+
+    #[test]
+    fn test_session_info_try_from_valid() {
+        let ck = CK_SESSION_INFO {
+            slotID: 1,
+            state: CKS_RW_USER_FUNCTIONS,
+            flags: CKF_SERIAL_SESSION,
+            ulDeviceError: 0,
+        };
+        let info = SessionInfo::try_from(ck).unwrap();
+        let ck_slot: CK_SLOT_ID = info.slot_id().into();
+        assert_eq!(ck_slot, 1);
+        assert_eq!(info.session_state(), SessionState::RwUser);
+        assert!(!info.rw_session());
+        assert!(info.serial_session());
+        assert_eq!(info.device_error(), 0);
+    }
+
+    #[test]
+    fn test_session_info_rw_session() {
+        let ck = CK_SESSION_INFO {
+            slotID: 0,
+            state: CKS_RW_PUBLIC_SESSION,
+            flags: CKF_SERIAL_SESSION | CKF_RW_SESSION,
+            ulDeviceError: 0,
+        };
+        let info = SessionInfo::try_from(ck).unwrap();
+        assert!(info.rw_session());
+    }
+
+    // UserType
+
+    #[test]
+    fn test_user_type_to_ck_user_type() {
+        assert_eq!(CK_USER_TYPE::from(UserType::So), CKU_SO);
+        assert_eq!(CK_USER_TYPE::from(UserType::User), CKU_USER);
+        assert_eq!(
+            CK_USER_TYPE::from(UserType::ContextSpecific),
+            CKU_CONTEXT_SPECIFIC
+        );
+    }
+
+    // SessionInfoFlags
+
+    #[test]
+    fn test_session_info_flags_rw() {
+        let flags =
+            SessionInfoFlags::from_bits_truncate(CKF_SERIAL_SESSION | CKF_RW_SESSION);
+        assert!(flags.contains(SessionInfoFlags::RW_SESSION));
+        assert!(flags.contains(SessionInfoFlags::SERIAL_SESSION));
+    }
+
+    #[test]
+    fn test_session_info_flags_serial_only() {
+        let flags = SessionInfoFlags::from_bits_truncate(CKF_SERIAL_SESSION);
+        assert!(!flags.contains(SessionInfoFlags::RW_SESSION));
+        assert!(flags.contains(SessionInfoFlags::SERIAL_SESSION));
+    }
+}

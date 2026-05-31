@@ -152,3 +152,146 @@ pub(crate) fn c_label_from_str(label: &str) -> Result<[u8; 32]> {
 
     Ok(c_label)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // from_byte_slice_to_num!
+
+    fn parse_u8_from_slice(slice: &[u8]) -> Result<u8> {
+        let val: u8 = from_byte_slice_to_num!(slice)?;
+        Ok(val)
+    }
+
+    #[test]
+    fn test_from_byte_slice_to_num_u8() {
+        let val = parse_u8_from_slice(b"12").unwrap();
+        assert_eq!(val, 12);
+    }
+
+    fn parse_u16_from_slice(slice: &[u8]) -> Result<u16> {
+        let val: u16 = from_byte_slice_to_num!(slice)?;
+        Ok(val)
+    }
+
+    #[test]
+    fn test_from_byte_slice_to_num_u16() {
+        let val = parse_u16_from_slice(b"2024").unwrap();
+        assert_eq!(val, 2024);
+    }
+
+    #[test]
+    fn test_from_byte_slice_to_num_invalid() {
+        let result = parse_u16_from_slice(b"abcd");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_from_byte_slice_to_num_empty() {
+        let result = parse_u16_from_slice(b"");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_from_byte_slice_to_num_non_utf8() {
+        let result = parse_u16_from_slice(&[0xff]);
+        assert!(result.is_err());
+    }
+
+    // from_byte_slice_to_num_unchecked!
+
+    #[test]
+    fn test_from_byte_slice_to_num_unchecked_valid() {
+        let val: u16 = from_byte_slice_to_num_unchecked!(b"2024");
+        assert_eq!(val, 2024);
+    }
+
+    #[test]
+    #[should_panic(expected = "CK_CHAR slice must represent a valid number")]
+    fn test_from_byte_slice_to_num_unchecked_panics() {
+        let _: u16 = from_byte_slice_to_num_unchecked!(b"abcd");
+    }
+
+    // string_from_blank_padded
+
+    #[test]
+    fn test_string_from_blank_padded_no_padding() {
+        let input: &[u8] = b"hello";
+        assert_eq!(string_from_blank_padded(input), "hello");
+    }
+
+    #[test]
+    fn test_string_from_blank_padded_with_trailing_spaces() {
+        let input: &[u8] = b"hello   ";
+        assert_eq!(string_from_blank_padded(input), "hello");
+    }
+
+    #[test]
+    fn test_string_from_blank_padded_all_spaces() {
+        let input: &[u8] = b"     ";
+        assert_eq!(string_from_blank_padded(input), "");
+    }
+
+    #[test]
+    fn test_string_from_blank_padded_empty() {
+        let input: &[u8] = b"";
+        assert_eq!(string_from_blank_padded(input), "");
+    }
+
+    #[test]
+    fn test_string_from_blank_padded_invalid_utf8() {
+        let input: &[u8] = &[0xff, 0xfe];
+        let result = string_from_blank_padded(input);
+        assert!(result.contains('\u{FFFD}'));
+    }
+
+    // c_label_from_str
+
+    #[test]
+    fn test_c_label_from_str_short() {
+        let label = c_label_from_str("test").unwrap();
+        let expected = {
+            let mut e = [b' '; 32];
+            e[..4].copy_from_slice(b"test");
+            e
+        };
+        assert_eq!(label, expected);
+    }
+
+    #[test]
+    fn test_c_label_from_str_exact_32() {
+        let s = "a".repeat(32);
+        let label = c_label_from_str(&s).unwrap();
+        assert_eq!(label, [b'a'; 32]);
+    }
+
+    #[test]
+    fn test_c_label_from_str_over_32() {
+        let s = "a".repeat(40);
+        let label = c_label_from_str(&s).unwrap();
+        // Should be truncated to 32 bytes
+        assert_eq!(label, [b'a'; 32]);
+    }
+
+    #[test]
+    fn test_c_label_from_str_contains_null() {
+        let err = c_label_from_str("ab\0cd");
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_c_label_from_str_empty() {
+        let label = c_label_from_str("").unwrap();
+        assert_eq!(label, [b' '; 32]);
+    }
+
+    #[test]
+    fn test_c_label_from_str_multi_byte_char() {
+        // U+00E9 = é, 2 bytes in UTF-8
+        let label = c_label_from_str("\u{00e9}").unwrap();
+        assert_eq!(label[0], 0xC3);
+        assert_eq!(label[1], 0xA9);
+        assert_eq!(label[2..], [b' '; 30]);
+    }
+}

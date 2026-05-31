@@ -1293,3 +1293,222 @@ impl RsaPkcsPssParams {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // MechanismType
+
+    #[test]
+    fn test_mechanism_type_from_ck() {
+        let mt = MechanismType::try_from(CKM_RSA_PKCS).unwrap();
+        assert_eq!(mt, MechanismType::RSA_PKCS);
+    }
+
+    #[test]
+    fn test_mechanism_type_vendor_defined() {
+        let mt = MechanismType::new_vendor_defined(CKM_VENDOR_DEFINED + 42).unwrap();
+        assert!(mt.is_vendor_defined());
+        let mt = MechanismType::try_from(CKM_RSA_PKCS).unwrap();
+        assert!(!mt.is_vendor_defined());
+    }
+
+    #[test]
+    fn test_mechanism_type_into_ck() {
+        let mt = MechanismType::AES_CBC;
+        let ck: CK_MECHANISM_TYPE = mt.into();
+        assert_eq!(ck, CKM_AES_CBC);
+    }
+
+    // Mechanism
+
+    #[test]
+    fn test_mechanism_no_params() {
+        let mech = Mechanism::Sha256;
+        assert_eq!(mech.mechanism_type(), MechanismType::SHA256);
+        assert!(mech.ptr().is_null());
+        assert_eq!(mech.len(), 0);
+    }
+
+    #[test]
+    fn test_mechanism_with_iv_param() {
+        let iv: [u8; 16] = [1u8; 16];
+        let mech = Mechanism::AesCbc(iv);
+        assert_eq!(mech.mechanism_type(), MechanismType::AES_CBC);
+        assert_eq!(mech.len(), 16);
+        assert!(!mech.ptr().is_null());
+    }
+
+    #[test]
+    fn test_mechanism_with_ulong_param() {
+        let mech = Mechanism::Sha256HmacGeneral(Ulong::from(32));
+        assert_eq!(mech.mechanism_type(), MechanismType::SHA256_HMAC_GENERAL);
+        assert_eq!(mech.len(), std::mem::size_of::<Ulong>() as CK_ULONG);
+    }
+
+    #[test]
+    fn test_mechanism_vendor_defined() {
+        let mt = MechanismType::new_vendor_defined(CKM_VENDOR_DEFINED + 100).unwrap();
+        let mech = Mechanism::new_vendor_defined(mt, Some(&[1, 2, 3])).unwrap();
+        assert!(matches!(mech, Mechanism::VendorDefined(_)));
+        assert_eq!(mech.mechanism_type(), mt);
+        assert_eq!(mech.len(), 3);
+
+        let mech_no_param = Mechanism::new_vendor_defined(mt, None).unwrap();
+        assert_eq!(mech_no_param.len(), 0);
+    }
+
+    #[test]
+    fn test_mechanism_vendor_defined_rejects_non_vendor() {
+        let mt = MechanismType::AES_CBC;
+        let err = Mechanism::new_vendor_defined(mt, None);
+        assert!(err.is_err());
+    }
+
+    #[test]
+    fn test_mechanism_to_ck_mechanism() {
+        let iv: [u8; 16] = [0xab; 16];
+        let mech = Mechanism::AesCbc(iv);
+        let ck: CK_MECHANISM = (&mech).into();
+        assert_eq!(ck.mechanism, CKM_AES_CBC);
+        assert!(!ck.pParameter.is_null());
+        assert_eq!(ck.ulParameterLen, 16);
+    }
+
+    #[test]
+    fn test_mechanism_to_ck_mechanism_no_params() {
+        let mech = Mechanism::Sha256;
+        let ck: CK_MECHANISM = (&mech).into();
+        assert_eq!(ck.mechanism, CKM_SHA256);
+        assert!(ck.pParameter.is_null());
+        assert_eq!(ck.ulParameterLen, 0);
+    }
+
+    // MechanismInfo
+
+    #[test]
+    fn test_mechanism_info_from_ck() {
+        let ck = CK_MECHANISM_INFO {
+            ulMinKeySize: 128,
+            ulMaxKeySize: 2048,
+            flags: CKF_ENCRYPT | CKF_DECRYPT | CKF_HW,
+        };
+        let info = MechanismInfo::from(ck);
+        assert_eq!(info.min_key_size(), 128);
+        assert_eq!(info.max_key_size(), 2048);
+        assert!(info.hardware());
+        assert!(info.encrypt());
+        assert!(info.decrypt());
+        assert!(!info.sign());
+        assert!(!info.verify());
+    }
+
+    #[test]
+    fn test_mechanism_info_flags() {
+        let ck = CK_MECHANISM_INFO {
+            ulMinKeySize: 0,
+            ulMaxKeySize: 0,
+            flags: CKF_SIGN | CKF_VERIFY | CKF_WRAP | CKF_UNWRAP | CKF_DERIVE,
+        };
+        let info = MechanismInfo::from(ck);
+        assert!(info.sign());
+        assert!(info.verify());
+        assert!(info.wrap());
+        assert!(info.unwrap());
+        assert!(info.derive());
+        assert!(!info.encrypt());
+    }
+
+    #[test]
+    fn test_mechanism_info_ec_flags() {
+        let ck = CK_MECHANISM_INFO {
+            ulMinKeySize: 0,
+            ulMaxKeySize: 0,
+            flags: CKF_EC_F_P | CKF_EC_NAMEDCURVE | CKF_EC_UNCOMPRESS,
+        };
+        let info = MechanismInfo::from(ck);
+        assert!(info.ec_f_p());
+        assert!(!info.ec_f_2m());
+        assert!(info.ec_from_named_curve());
+        assert!(!info.ec_from_parameters());
+        assert!(info.ec_uncompressed());
+        assert!(!info.ec_compressed());
+    }
+
+    // KeyDerivationFunction
+
+    #[test]
+    fn test_kdf_null() {
+        let kdf = KeyDerivationFunction::null();
+        assert_eq!(kdf.kdf_type, KeyDerivationFunctionType::NULL);
+        assert!(kdf.shared_data.is_none());
+    }
+
+    #[test]
+    fn test_kdf_new() {
+        let data = b"shared";
+        let kdf = KeyDerivationFunction::new(
+            KeyDerivationFunctionType::SHA256_KDF,
+            Some(&data[..]),
+        )
+        .unwrap();
+        assert_eq!(kdf.kdf_type, KeyDerivationFunctionType::SHA256_KDF);
+        assert_eq!(kdf.shared_data, Some(&data[..]));
+    }
+
+    // Ecdh1DeriveParams
+
+    #[test]
+    fn test_ecdh1_derive_params_new() {
+        let kdf = KeyDerivationFunction::null();
+        let pub_key = b"public_key_data";
+        let params = Ecdh1DeriveParams::new(kdf, pub_key).unwrap();
+        assert!(!params.public_data.is_null());
+    }
+
+    // RsaPkcsPssParams
+
+    #[test]
+    fn test_rsa_pkcs_pss_params_new() {
+        let params = RsaPkcsPssParams::new(
+            MechanismType::SHA256,
+            RsaPkcsMgfType::MGF1_SHA256,
+            Ulong::from(32),
+        );
+        assert_eq!(params.hash_alg, MechanismType::SHA256);
+        assert_eq!(params.mgf, RsaPkcsMgfType::MGF1_SHA256);
+    }
+
+    // X9_42Dh1DeriveParams
+
+    #[test]
+    fn test_x942_dh1_derive_params_new() {
+        let kdf = KeyDerivationFunction::null();
+        let pub_key = b"other_public_key";
+        let params = X9_42Dh1DeriveParams::new(kdf, pub_key).unwrap();
+        assert!(!params.public_data.is_null());
+    }
+
+    // KeyDerivationFunctionType
+
+    #[test]
+    fn test_kdf_type_constants() {
+        assert_eq!(
+            KeyDerivationFunctionType::NULL,
+            KeyDerivationFunctionType::NULL
+        );
+        assert_ne!(
+            KeyDerivationFunctionType::NULL,
+            KeyDerivationFunctionType::SHA1_KDF
+        );
+    }
+
+    // RsaPkcsMgfType
+
+    #[test]
+    fn test_mgf_type_constants() {
+        assert_eq!(RsaPkcsMgfType::MGF1_SHA1, RsaPkcsMgfType::MGF1_SHA1);
+        assert_ne!(RsaPkcsMgfType::MGF1_SHA1, RsaPkcsMgfType::MGF1_SHA256);
+    }
+}

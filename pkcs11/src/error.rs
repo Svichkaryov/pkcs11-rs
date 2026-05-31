@@ -103,3 +103,34 @@ impl From<CryptokiRetVal> for Error {
 
 /// Main Result type.
 pub type Result<T> = core::result::Result<T, Error>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_libloading_err() -> libloading::Error {
+        libloading::Error::DlOpenUnknown
+    }
+
+    #[test]
+    fn test_error_from_libloading() {
+        let inner = make_libloading_err();
+        let err: Error = inner.into();
+        assert!(matches!(err, Error::LibraryLoading(_)));
+    }
+
+    #[test]
+    fn test_error_from_cryptoki_ret_val() {
+        let rv = CryptokiRetVal::DeviceError;
+        let err: Error = rv.into();
+        assert!(matches!(err, Error::Pkcs11(CryptokiRetVal::DeviceError)));
+    }
+
+    #[test]
+    fn test_result_type_alias() {
+        let ok: Result<()> = Ok(());
+        assert!(ok.is_ok());
+        let err: Result<()> = Err(Error::NotSupported);
+        assert!(err.is_err());
+    }
+}

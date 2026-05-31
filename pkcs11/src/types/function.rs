@@ -27,3 +27,20 @@ impl From<InitializeArgs> for CK_C_INITIALIZE_ARGS {
         ck_c_init_arg
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_initialize_args_null() {
+        let ck: CK_C_INITIALIZE_ARGS = InitializeArgs::Null.into();
+        assert_eq!(ck.flags, 0);
+    }
+
+    #[test]
+    fn test_initialize_args_os_locking() {
+        let ck: CK_C_INITIALIZE_ARGS = InitializeArgs::OsLocking.into();
+        assert_eq!(ck.flags, CKF_OS_LOCKING_OK);
+    }
+}

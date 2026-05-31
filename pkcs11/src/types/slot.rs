@@ -124,3 +124,45 @@ impl From<CK_SLOT_INFO> for SlotInfo {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Slot
+
+    #[test]
+    fn test_slot_from_ck_slot_id() {
+        let slot = Slot::from(42);
+        let ck: CK_ULONG = slot.into();
+        assert_eq!(ck, 42);
+    }
+
+    // SlotInfo
+
+    fn blank_padded_fixed<const N: usize>(src: &[u8]) -> [u8; N] {
+        let mut out = [b' '; N];
+        let copy_len = src.len().min(N);
+        out[..copy_len].copy_from_slice(&src[..copy_len]);
+        out
+    }
+
+    #[test]
+    fn test_slot_info_from_ck_slot_info() {
+        let ck = CK_SLOT_INFO {
+            slotDescription: blank_padded_fixed(b"Slot 1       "),
+            manufacturerID: blank_padded_fixed(b"Mfg          "),
+            flags: CKF_TOKEN_PRESENT | CKF_HW_SLOT,
+            hardwareVersion: CK_VERSION { major: 1, minor: 0 },
+            firmwareVersion: CK_VERSION { major: 2, minor: 3 },
+        };
+        let info = SlotInfo::from(ck);
+        assert_eq!(info.slot_description(), "Slot 1");
+        assert_eq!(info.manufacturer_id(), "Mfg");
+        assert!(info.token_present());
+        assert!(!info.removable_device());
+        assert!(info.hardware_slot());
+        assert_eq!(info.hardware_version(), Version::new(1, 0));
+        assert_eq!(info.firmware_version(), Version::new(2, 3));
+    }
+}
