@@ -94,7 +94,7 @@ pub type SecretPin = SecretString;
 // CK_DATE
 
 /// Identifies a date.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub struct Date(CK_DATE);
 
 impl Date {
@@ -107,6 +107,14 @@ impl Date {
             year: y.as_bytes()[..4].try_into().unwrap(),
             month: m.as_bytes()[..2].try_into().unwrap(),
             day: d.as_bytes()[..2].try_into().unwrap(),
+        })
+    }
+
+    pub fn new_empty() -> Self {
+        Self(CK_DATE {
+            year: "0000".as_bytes()[..4].try_into().unwrap(),
+            month: "0000".as_bytes()[..2].try_into().unwrap(),
+            day: "0000".as_bytes()[..2].try_into().unwrap(),
         })
     }
 

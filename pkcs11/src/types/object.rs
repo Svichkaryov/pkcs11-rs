@@ -395,6 +395,9 @@ impl TryFromCkAttribute for CK_ULONG {
 
 impl TryFromCkAttribute for Date {
     fn try_from_ck_attr(ck_attribute: &CK_ATTRIBUTE) -> Result<Self> {
+        if ck_attribute.pValue.is_null() {
+            return Ok(Date::new_empty());
+        }
         let value: CK_DATE =
             unsafe { std::ptr::read(ck_attribute.pValue as *const CK_DATE) };
 
@@ -892,7 +895,7 @@ mod tests {
         let attr = CK_ATTRIBUTE {
             attrType: CKA_HW_FEATURE_TYPE,
             pValue: &mut ck_attr_val as *mut _ as CK_VOID_PTR,
-            ulValueLen: std::mem::size_of_val(&mut ck_attr_val) as CK_ULONG,
+            ulValueLen: std::mem::size_of_val(&ck_attr_val) as CK_ULONG,
         };
         let hw_feature_type = HwFeatureType::try_from_ck_attr(&attr).unwrap();
         assert_eq!(hw_feature_type, HwFeatureType::CLOCK);
